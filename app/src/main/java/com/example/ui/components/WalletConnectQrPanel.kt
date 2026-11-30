@@ -17,9 +17,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -328,7 +328,7 @@ fun WalletConnectQrPanel(
                             .testTag("open_wc_url_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.OpenInNew,
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                             contentDescription = "Open WC URL",
                             modifier = Modifier.size(16.dp)
                         )
@@ -343,7 +343,7 @@ fun WalletConnectQrPanel(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun WalletConnectPairingBridge(
+internal fun WalletConnectPairingBridge(
     projectId: String,
     onUriGenerated: (String) -> Unit,
     onConnected: (String) -> Unit,
@@ -489,7 +489,7 @@ private fun buildWalletConnectBridgeHtml(projectId: String): String = """
 </html>
 """.trimIndent()
 
-private fun encodeQrBitmap(content: String, sizePx: Int): Bitmap? {
+internal fun encodeQrBitmap(content: String, sizePx: Int): Bitmap? {
     return try {
         val hints = mapOf(
             EncodeHintType.MARGIN to 1

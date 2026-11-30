@@ -14,15 +14,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.data.model.BlockchainNetwork
 import com.example.data.model.SupportedNetworks
 import com.example.data.model.Token
@@ -286,8 +292,7 @@ fun WalletConnectDialog(
     onDisconnect: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var showMoreWallets by remember { mutableStateOf(false) }
-    var showWcQrPanel by remember { mutableStateOf(false) }
+    var showAllWalletsScreen by remember { mutableStateOf(false) }
     var forcePicker by remember { mutableStateOf(false) }
     var copiedAddress by remember { mutableStateOf(false) }
     val clipboardManager = LocalClipboardManager.current
@@ -297,42 +302,111 @@ fun WalletConnectDialog(
     val encodedDexUrl = remember { java.net.URLEncoder.encode(targetDexUrl, "UTF-8") }
     val encodedOrigin = remember { java.net.URLEncoder.encode("https://tataswap.onrender.com", "UTF-8") }
 
-    fun openExternalUrl(url: String, fallbackUrl: String? = null) {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            context.startActivity(intent)
+    fun openExternalUrl(url: String, fallbackUrl: String? = null): Boolean {
+        return try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            true
         } catch (_: Exception) {
             if (fallbackUrl != null) {
                 try {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)))
+                    true
                 } catch (_: Exception) {
+                    false
                 }
+            } else {
+                false
             }
         }
     }
 
     val showConnectedSummary = connectedAddress != null && !forcePicker
 
+    if (showAllWalletsScreen && !showConnectedSummary) {
+        Dialog(
+            onDismissRequest = { showAllWalletsScreen = false }
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = DarkSurface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, DarkSurfaceBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp)
+            ) {
+                Box(modifier = Modifier.padding(14.dp)) {
+                    WalletConnectAllWalletsView(
+                        onBack = { showAllWalletsScreen = false },
+                        onDismiss = {
+                            showAllWalletsScreen = false
+                            onDismiss()
+                        },
+                        onConnectedAddress = { connectedAddr ->
+                            forcePicker = false
+                            showAllWalletsScreen = false
+                            onConnectCustom(connectedAddr)
+                        }
+                    )
+                }
+            }
+        }
+        return
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DarkSurface,
         title = {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = BnbGold)
-                Text(
-                    text = if (showConnectedSummary) "Connected Wallet" else "Connect a wallet",
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(ElectricBlue, NeonCyan))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = DarkBackground,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Text(
+                        text = if (showConnectedSummary) "Connected Wallet" else "Connect a wallet",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("wallet_connect_close_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close wallet dialog",
+                        tint = TextSecondary
+                    )
+                }
             }
         },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 520.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -438,237 +512,460 @@ fun WalletConnectDialog(
                         }
                     }
 
-                    // Open in Google Chrome banner
+                    // Mobile Chrome / Safari notice banner
                     Surface(
-                        onClick = { openExternalUrl(targetDexUrl) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = CryptoGreenBg,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CryptoGreen.copy(alpha = 0.5f)),
+                        shape = RoundedCornerShape(14.dp),
+                        color = DarkSurfaceElevated,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkSurfaceBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Open in Google Chrome", fontWeight = FontWeight.Bold, color = CryptoGreen, fontSize = 13.sp)
-                                Text("Auto-connects MetaMask, Trust, OKX, Phantom & WalletConnect QR", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Smartphone,
+                                    contentDescription = null,
+                                    tint = CryptoGreen,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Using Mobile Chrome / Safari? Tap your wallet below",
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    fontSize = 12.sp
+                                )
                             }
-                            Icon(Icons.Default.OpenInBrowser, contentDescription = "Open in Google Chrome", tint = CryptoGreen, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = "Standard mobile browsers do not inject MetaMask automatically. Tap your wallet below to open TataSwap inside its Mobile DApp Browser and auto-connect.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                                lineHeight = 16.sp
+                            )
                         }
                     }
 
+                    Text(
+                        text = "Choose a Wallet",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                    )
+
                     WalletOptionRow(
-                        emoji = "🦊",
-                        badgeColor = Color(0xFFF6851B),
-                        borderColor = Color(0xFFF6851B).copy(alpha = 0.6f),
+                        walletId = "walletconnect",
+                        title = "WalletConnect",
+                        subtitle = "All Web3 wallets (400+) & scannable QR code",
+                        actionColor = CryptoGreen,
+                        actionLabel = "Connect",
+                        showExternalIcon = false,
+                        modifier = Modifier.testTag("wallet_connect_wc_row"),
+                        onClick = { showAllWalletsScreen = true }
+                    )
+
+                    WalletOptionRow(
+                        walletId = "metamask",
                         title = "MetaMask",
                         subtitle = "Browser extension or MetaMask Mobile DApp Browser",
-                        actionColor = BnbGold,
+                        actionColor = CryptoGreen,
+                        actionLabel = "Open App",
+                        showExternalIcon = true,
+                        modifier = Modifier.testTag("wallet_connect_metamask_row"),
                         onClick = {
                             openExternalUrl("https://metamask.app.link/dapp/tataswap.onrender.com/dex.html?autoConnect=1")
                         }
                     )
 
                     WalletOptionRow(
-                        emoji = "🛡️",
-                        badgeColor = Color(0xFF0500FF),
-                        borderColor = NeonCyan.copy(alpha = 0.5f),
+                        walletId = "trust",
                         title = "Trust Wallet Mobile & Extension",
                         subtitle = "Tap to open in Trust Wallet DApp Browser",
-                        actionColor = NeonCyan,
+                        actionColor = CryptoGreen,
+                        actionLabel = "Open App",
+                        showExternalIcon = true,
+                        modifier = Modifier.testTag("wallet_connect_trust_row"),
                         onClick = {
                             openExternalUrl("https://link.trustwallet.com/open_url?coin_id=60&url=$encodedDexUrl")
                         }
                     )
 
                     WalletOptionRow(
-                        emoji = "🔵",
-                        badgeColor = Color(0xFF0052FF),
-                        borderColor = Color(0xFF0052FF).copy(alpha = 0.55f),
+                        walletId = "coinbase",
                         title = "Coinbase Wallet",
                         subtitle = "Tap to open in Coinbase Wallet App",
-                        actionColor = NeonCyan,
+                        actionColor = CryptoGreen,
+                        actionLabel = "Open App",
+                        showExternalIcon = true,
+                        modifier = Modifier.testTag("wallet_connect_coinbase_row"),
                         onClick = {
                             openExternalUrl("https://go.cb-w.com/dapp?cb_url=$encodedDexUrl")
                         }
                     )
 
                     WalletOptionRow(
-                        emoji = "🟡",
-                        badgeColor = BnbGold,
-                        borderColor = BnbGold.copy(alpha = 0.55f),
+                        walletId = "binance",
                         title = "Binance Wallet",
                         subtitle = "Browser extension or WalletConnect pairing",
-                        actionColor = BnbGold,
+                        actionColor = CryptoGreen,
+                        actionLabel = "Connect",
+                        showExternalIcon = false,
+                        modifier = Modifier.testTag("wallet_connect_binance_row"),
                         onClick = {
-                            openExternalUrl(
-                                targetDexUrl,
-                                "https://www.binance.com/en/web3wallet"
-                            )
-                        }
-                    )
-
-                    WalletOptionRow(
-                        emoji = "📷",
-                        badgeColor = NeonCyan,
-                        borderColor = NeonCyan.copy(alpha = 0.6f),
-                        title = "WalletConnect QR & WC URL",
-                        subtitle = if (showWcQrPanel) "Hide scannable QR code & wc: pairing URL" else "Show QR code & copyable wc:... pairing URL",
-                        actionColor = NeonCyan,
-                        actionLabel = if (showWcQrPanel) "Hide QR" else "Show QR",
-                        onClick = { showWcQrPanel = !showWcQrPanel }
-                    )
-
-                    if (showWcQrPanel) {
-                        WalletConnectQrPanel(
-                            onConnectedAddress = { connectedAddr ->
-                                forcePicker = false
-                                showWcQrPanel = false
-                                onConnectCustom(connectedAddr)
+                            val opened = openExternalUrl("bnc://app.binance.com/cedefi/browser?url=$encodedDexUrl")
+                            if (!opened) {
+                                showAllWalletsScreen = true
                             }
-                        )
-                    }
-
-                    WalletOptionRow(
-                        emoji = "🔗",
-                        badgeColor = Color(0xFF3B99FC),
-                        borderColor = Color(0xFF3B99FC).copy(alpha = 0.55f),
-                        title = "WalletConnect & More Wallets",
-                        subtitle = if (showMoreWallets) "Hide OKX, Bitget, Phantom & SafePal" else "OKX, Bitget, Phantom, SafePal & Rainbow",
-                        actionColor = Color(0xFF3B99FC),
-                        actionLabel = if (showMoreWallets) "Hide" else "Select",
-                        onClick = { showMoreWallets = !showMoreWallets }
+                        }
                     )
 
-                    if (showMoreWallets) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 8.dp)
-                        ) {
-                            WalletOptionRow(
-                                emoji = "⚫",
-                                badgeColor = Color(0xFF1F2937),
-                                borderColor = DarkSurfaceBorder,
-                                title = "OKX Wallet",
-                                subtitle = "Tap to open in OKX Web3 DApp Browser",
-                                actionColor = NeonCyan,
-                                onClick = {
-                                    val okxInner = java.net.URLEncoder.encode("okx://wallet/dapp/details?dappUrl=$encodedDexUrl", "UTF-8")
-                                    openExternalUrl("https://www.okx.com/download?deeplink=$okxInner")
-                                }
-                            )
-                            WalletOptionRow(
-                                emoji = "💠",
-                                badgeColor = Color(0xFF00F0FF),
-                                borderColor = DarkSurfaceBorder,
-                                title = "Bitget Wallet",
-                                subtitle = "Tap to open in Bitget DApp Browser",
-                                actionColor = NeonCyan,
-                                onClick = {
-                                    openExternalUrl("https://bkcode.vip?action=dapp&url=$encodedDexUrl")
-                                }
-                            )
-                            WalletOptionRow(
-                                emoji = "👻",
-                                badgeColor = Color(0xFF5346E0),
-                                borderColor = DarkSurfaceBorder,
-                                title = "Phantom",
-                                subtitle = "Browser extension or Phantom Mobile Browser",
-                                actionColor = NeonCyan,
-                                onClick = {
-                                    openExternalUrl("https://phantom.app/ul/browse/$encodedDexUrl?ref=$encodedOrigin")
-                                }
-                            )
-                            WalletOptionRow(
-                                emoji = "🔐",
-                                badgeColor = Color(0xFF4A40FF),
-                                borderColor = DarkSurfaceBorder,
-                                title = "SafePal Wallet",
-                                subtitle = "Tap to open in SafePal App",
-                                actionColor = NeonCyan,
-                                onClick = {
-                                    openExternalUrl("https://link.safepal.io/dapp?url=$encodedDexUrl")
-                                }
-                            )
-                            WalletOptionRow(
-                                emoji = "🌈",
-                                badgeColor = Color(0xFF001E59),
-                                borderColor = DarkSurfaceBorder,
-                                title = "Rainbow Wallet",
-                                subtitle = "Tap to launch Rainbow Web3 App",
-                                actionColor = NeonCyan,
-                                onClick = {
-                                    openExternalUrl("https://rnbwapp.com")
-                                }
+                    WalletOptionRow(
+                        walletId = "okx",
+                        title = "OKX Wallet",
+                        subtitle = "Tap to open in OKX Web3 DApp Browser",
+                        actionColor = CryptoGreen,
+                        actionLabel = "Open App",
+                        showExternalIcon = true,
+                        modifier = Modifier.testTag("wallet_connect_okx_row"),
+                        onClick = {
+                            val okxInner = java.net.URLEncoder.encode("okx://wallet/dapp/details?dappUrl=$encodedDexUrl", "UTF-8")
+                            openExternalUrl(
+                                "okx://wallet/dapp/details?dappUrl=$encodedDexUrl",
+                                "https://www.okx.com/download?deeplink=$okxInner"
                             )
                         }
-                    }
+                    )
+
+                    WalletOptionRow(
+                        walletId = "bitget",
+                        title = "Bitget Wallet",
+                        subtitle = "Tap to open in Bitget DApp Browser",
+                        actionColor = CryptoGreen,
+                        actionLabel = "Open App",
+                        showExternalIcon = true,
+                        modifier = Modifier.testTag("wallet_connect_bitget_row"),
+                        onClick = {
+                            openExternalUrl("https://bkcode.vip?action=dapp&url=$encodedDexUrl")
+                        }
+                    )
+
+                    WalletOptionRow(
+                        walletId = "phantom",
+                        title = "Phantom",
+                        subtitle = "Browser extension or Phantom Mobile Browser",
+                        actionColor = CryptoGreen,
+                        actionLabel = "Open App",
+                        showExternalIcon = true,
+                        modifier = Modifier.testTag("wallet_connect_phantom_row"),
+                        onClick = {
+                            openExternalUrl("https://phantom.app/ul/browse/$encodedDexUrl?ref=$encodedOrigin")
+                        }
+                    )
+
+                    WalletOptionRow(
+                        walletId = "safepal",
+                        title = "SafePal Wallet",
+                        subtitle = "Tap to open in SafePal App",
+                        actionColor = CryptoGreen,
+                        actionLabel = "Open App",
+                        showExternalIcon = true,
+                        modifier = Modifier.testTag("wallet_connect_safepal_row"),
+                        onClick = {
+                            openExternalUrl("https://link.safepal.io/dapp?url=$encodedDexUrl")
+                        }
+                    )
+
+                    WalletOptionRow(
+                        walletId = "rainbow",
+                        title = "Rainbow Wallet",
+                        subtitle = "Tap to launch Rainbow Web3 App",
+                        actionColor = CryptoGreen,
+                        actionLabel = "Open App",
+                        showExternalIcon = true,
+                        modifier = Modifier.testTag("wallet_connect_rainbow_row"),
+                        onClick = {
+                            openExternalUrl("https://rnbwapp.com")
+                        }
+                    )
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", color = TextSecondary)
-            }
-        }
+        confirmButton = {}
     )
 }
 
 @Composable
 private fun WalletOptionRow(
-    emoji: String,
-    badgeColor: Color,
-    borderColor: Color,
+    walletId: String,
     title: String,
     subtitle: String,
     actionColor: Color,
-    actionLabel: String = "Connect",
+    actionLabel: String,
+    showExternalIcon: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = DarkSurfaceElevated,
-        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
-        modifier = Modifier.fillMaxWidth()
+        border = androidx.compose.foundation.BorderStroke(1.dp, DarkSurfaceBorder),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(11.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(badgeColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(emoji, fontSize = 16.sp)
-                }
-                Column {
-                    Text(title, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                WalletBrandIcon(walletId = walletId)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
-            Text(
-                text = actionLabel,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = actionColor,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.padding(start = 8.dp)
-            )
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = actionColor
+                )
+                if (showExternalIcon) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = actionColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WalletBrandIcon(walletId: String) {
+    val bgColor = when (walletId) {
+        "walletconnect" -> Color(0xFF0F2537)
+        "metamask" -> Color(0xFF2B1C10)
+        "trust" -> Color(0xFF10203B)
+        "coinbase" -> Color(0xFF0D1E42)
+        "binance" -> Color(0xFF2B230B)
+        "okx" -> Color(0xFF181C24)
+        "bitget" -> Color(0xFF0C2A2E)
+        "phantom" -> Color(0xFF1F1B3A)
+        "safepal" -> Color(0xFF1A1B3B)
+        "rainbow" -> Color(0xFF101D3D)
+        else -> DarkSurface
+    }
+    val strokeColor = when (walletId) {
+        "walletconnect" -> Color(0xFF3B99FC).copy(alpha = 0.45f)
+        "metamask" -> Color(0xFFF6851B).copy(alpha = 0.45f)
+        "trust" -> Color(0xFF3375BB).copy(alpha = 0.45f)
+        "coinbase" -> Color(0xFF0052FF).copy(alpha = 0.45f)
+        "binance" -> BnbGold.copy(alpha = 0.45f)
+        "okx" -> Color(0xFF4B5563)
+        "bitget" -> Color(0xFF00F0FF).copy(alpha = 0.45f)
+        "phantom" -> Color(0xFFAB9FF2).copy(alpha = 0.45f)
+        "safepal" -> Color(0xFF5B53FF).copy(alpha = 0.45f)
+        else -> DarkSurfaceBorder
+    }
+
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bgColor)
+            .border(1.dp, strokeColor, RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(22.dp)) {
+            val w = size.width
+            val h = size.height
+            when (walletId) {
+                "walletconnect" -> {
+                    val path = Path().apply {
+                        moveTo(w * 0.16f, h * 0.42f)
+                        quadraticTo(w * 0.34f, h * 0.22f, w * 0.50f, h * 0.44f)
+                        quadraticTo(w * 0.66f, h * 0.22f, w * 0.84f, h * 0.42f)
+                    }
+                    drawPath(path, color = Color(0xFF3B99FC), style = Stroke(width = w * 0.14f, cap = StrokeCap.Round))
+                    drawCircle(color = Color(0xFF3B99FC), radius = w * 0.08f, center = Offset(w * 0.33f, h * 0.64f))
+                    drawCircle(color = Color(0xFF3B99FC), radius = w * 0.08f, center = Offset(w * 0.67f, h * 0.64f))
+                }
+                "metamask" -> {
+                    val leftEar = Path().apply {
+                        moveTo(w * 0.18f, h * 0.18f)
+                        lineTo(w * 0.44f, h * 0.34f)
+                        lineTo(w * 0.26f, h * 0.54f)
+                        close()
+                    }
+                    val rightEar = Path().apply {
+                        moveTo(w * 0.82f, h * 0.18f)
+                        lineTo(w * 0.56f, h * 0.34f)
+                        lineTo(w * 0.74f, h * 0.54f)
+                        close()
+                    }
+                    val face = Path().apply {
+                        moveTo(w * 0.26f, h * 0.46f)
+                        lineTo(w * 0.74f, h * 0.46f)
+                        lineTo(w * 0.50f, h * 0.84f)
+                        close()
+                    }
+                    drawPath(leftEar, color = Color(0xFFE2761B))
+                    drawPath(rightEar, color = Color(0xFFE2761B))
+                    drawPath(face, color = Color(0xFFF6851B))
+                }
+                "trust" -> {
+                    val shield = Path().apply {
+                        moveTo(w * 0.50f, h * 0.12f)
+                        lineTo(w * 0.84f, h * 0.26f)
+                        lineTo(w * 0.80f, h * 0.60f)
+                        quadraticTo(w * 0.74f, h * 0.78f, w * 0.50f, h * 0.88f)
+                        quadraticTo(w * 0.26f, h * 0.78f, w * 0.20f, h * 0.60f)
+                        lineTo(w * 0.16f, h * 0.26f)
+                        close()
+                    }
+                    drawPath(shield, color = Color(0xFF3375BB), style = Stroke(width = w * 0.12f, cap = StrokeCap.Round))
+                }
+                "coinbase" -> {
+                    drawCircle(color = Color(0xFF0052FF), radius = w * 0.44f)
+                    drawRoundRect(
+                        color = Color.White,
+                        topLeft = Offset(w * 0.33f, h * 0.33f),
+                        size = Size(w * 0.34f, h * 0.34f),
+                        cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
+                    )
+                }
+                "binance" -> {
+                    val c = Offset(w * 0.5f, h * 0.5f)
+                    val d = w * 0.16f
+                    fun diamond(cx: Float, cy: Float, r: Float) {
+                        val p = Path().apply {
+                            moveTo(cx, cy - r)
+                            lineTo(cx + r, cy)
+                            lineTo(cx, cy + r)
+                            lineTo(cx - r, cy)
+                            close()
+                        }
+                        drawPath(p, color = BnbGold)
+                    }
+                    diamond(c.x, c.y, d * 0.85f)
+                    diamond(c.x, h * 0.20f, d)
+                    diamond(c.x, h * 0.80f, d)
+                    diamond(w * 0.20f, c.y, d)
+                    diamond(w * 0.80f, c.y, d)
+                }
+                "okx" -> {
+                    val cell = w * 0.22f
+                    val coords = listOf(
+                        Offset(w * 0.16f, h * 0.16f),
+                        Offset(w * 0.62f, h * 0.16f),
+                        Offset(w * 0.39f, h * 0.39f),
+                        Offset(w * 0.16f, h * 0.62f),
+                        Offset(w * 0.62f, h * 0.62f)
+                    )
+                    coords.forEach { pt ->
+                        drawRoundRect(
+                            color = Color.White,
+                            topLeft = pt,
+                            size = Size(cell, cell),
+                            cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+                        )
+                    }
+                }
+                "bitget" -> {
+                    val arrow = Path().apply {
+                        moveTo(w * 0.26f, h * 0.20f)
+                        lineTo(w * 0.58f, h * 0.50f)
+                        lineTo(w * 0.26f, h * 0.80f)
+                    }
+                    val arrow2 = Path().apply {
+                        moveTo(w * 0.50f, h * 0.28f)
+                        lineTo(w * 0.74f, h * 0.50f)
+                        lineTo(w * 0.50f, h * 0.72f)
+                    }
+                    drawPath(arrow, color = Color(0xFF00F0FF), style = Stroke(width = w * 0.13f, cap = StrokeCap.Round))
+                    drawPath(arrow2, color = Color(0xFF00F0FF), style = Stroke(width = w * 0.11f, cap = StrokeCap.Round))
+                }
+                "phantom" -> {
+                    drawCircle(color = Color(0xFFAB9FF2), radius = w * 0.38f)
+                    drawCircle(color = Color(0xFF1F1B3A), radius = w * 0.07f, center = Offset(w * 0.39f, h * 0.45f))
+                    drawCircle(color = Color(0xFF1F1B3A), radius = w * 0.07f, center = Offset(w * 0.61f, h * 0.45f))
+                }
+                "safepal" -> {
+                    val shield = Path().apply {
+                        moveTo(w * 0.50f, h * 0.14f)
+                        lineTo(w * 0.82f, h * 0.28f)
+                        lineTo(w * 0.72f, h * 0.76f)
+                        lineTo(w * 0.50f, h * 0.88f)
+                        lineTo(w * 0.28f, h * 0.76f)
+                        lineTo(w * 0.18f, h * 0.28f)
+                        close()
+                    }
+                    drawPath(shield, color = Color(0xFF6366F1))
+                    drawCircle(color = Color.White, radius = w * 0.12f)
+                }
+                else -> {
+                    drawArc(
+                        color = Color(0xFFFF4040),
+                        startAngle = 180f,
+                        sweepAngle = 180f,
+                        useCenter = false,
+                        topLeft = Offset(w * 0.14f, h * 0.28f),
+                        size = Size(w * 0.72f, h * 0.72f),
+                        style = Stroke(width = w * 0.11f, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = Color(0xFFFACC15),
+                        startAngle = 180f,
+                        sweepAngle = 180f,
+                        useCenter = false,
+                        topLeft = Offset(w * 0.27f, h * 0.41f),
+                        size = Size(w * 0.46f, h * 0.46f),
+                        style = Stroke(width = w * 0.11f, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = Color(0xFF38BDF8),
+                        startAngle = 180f,
+                        sweepAngle = 180f,
+                        useCenter = false,
+                        topLeft = Offset(w * 0.39f, h * 0.53f),
+                        size = Size(w * 0.22f, h * 0.22f),
+                        style = Stroke(width = w * 0.10f, cap = StrokeCap.Round)
+                    )
+                }
+            }
         }
     }
 }

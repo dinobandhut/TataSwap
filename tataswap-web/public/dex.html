@@ -770,21 +770,20 @@
           <button onclick="backToConnectedSummary()" class="text-xs font-bold text-cyan-400 hover:underline">&larr; Back to Connected Wallet</button>
         </div>
 
-        <!-- Embedded Iframe / Mobile / No-Extension Helper Notice -->
-        <div id="walletEnvNotice" class="hidden rounded-xl p-3.5 bg-amber-500/10 border border-amber-500/35 space-y-2.5">
-          <div class="flex items-start gap-2 text-xs text-amber-200">
-            <i class="fas fa-exclamation-triangle text-amber-400 mt-0.5"></i>
-            <span id="walletEnvNoticeText">Browser extensions (MetaMask, Trust Wallet) are blocked inside embedded preview iframes.</span>
+        <!-- Mobile Chrome / Safari & Embedded Iframe Helper Notice -->
+        <div id="walletEnvNotice" class="hidden rounded-xl p-3.5 bg-[#0d111a] border border-gray-800 space-y-2">
+          <div class="flex items-center gap-2 text-xs font-extrabold text-white">
+            <i class="fas fa-mobile-alt text-emerald-400"></i>
+            <span id="walletEnvNoticeHeading">Using Mobile Chrome / Safari? Tap your wallet below</span>
           </div>
-          <div id="walletEnvActions" class="flex flex-wrap gap-2">
+          <p id="walletEnvNoticeText" class="text-[11px] leading-relaxed text-gray-400">
+            Standard mobile browsers do not inject MetaMask automatically. Tap your wallet below to open TataSwap inside its Mobile DApp Browser and auto-connect.
+          </p>
+          <div id="walletEnvActions" class="hidden flex flex-wrap gap-2 pt-1">
             <button onclick="openInNewBrowserTab()" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-black font-extrabold text-xs flex items-center gap-1.5">
               <i class="fas fa-external-link-alt"></i>
               <span>Open in New Browser Tab</span>
             </button>
-            <a href="#walletCatalogList" onclick="document.getElementById('walletCatalogList')?.scrollIntoView({behavior:'smooth'});return false;" class="px-3 py-1.5 rounded-lg bg-[#131823] border border-gray-700 text-gray-200 font-bold text-xs flex items-center gap-1.5">
-              <i class="fas fa-mobile-alt"></i>
-              <span>Mobile Wallet Apps</span>
-            </a>
           </div>
         </div>
 
@@ -794,46 +793,87 @@
           <div id="detectedWalletsList" class="space-y-2"></div>
         </div>
 
-        <!-- WalletConnect v2 (QR + Live Pairing URI) -->
+        <div class="text-xs font-bold text-gray-300 pt-0.5">Choose a Wallet</div>
+
+        <!-- WalletConnect (Opens All Web3 Wallets Explorer + QR) -->
         <div class="rounded-xl bg-[#0d111a] border border-gray-800 overflow-hidden">
           <button onclick="handleWalletConnectCardClick()" class="w-full p-3 hover:bg-[#151c2c] transition flex items-center justify-between text-left">
             <div class="flex items-center gap-3 min-w-0">
-              <div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-lg shrink-0">🔗</div>
+              <div class="w-9 h-9 rounded-xl bg-[#0f2537] border border-sky-400/40 flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="#3B99FC" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5.5 9.5C9.1 6 14.9 6 18.5 9.5"/>
+                  <path d="M8.5 13C10.5 11.1 13.5 11.1 15.5 13"/>
+                  <circle cx="9" cy="16.5" r="1.1" fill="#3B99FC" stroke="none"/>
+                  <circle cx="15" cy="16.5" r="1.1" fill="#3B99FC" stroke="none"/>
+                </svg>
+              </div>
               <div class="min-w-0">
-                <div class="text-xs font-extrabold text-white truncate">WalletConnect v2</div>
-                <div class="text-[11px] text-gray-400 truncate" id="subWc">Scan QR or pair mobile wallet</div>
+                <div class="text-xs font-extrabold text-white truncate">WalletConnect</div>
+                <div class="text-[11px] text-gray-400 truncate" id="subWc">All Web3 wallets (400+) &amp; scannable QR code</div>
               </div>
             </div>
-            <span class="text-xs font-bold text-cyan-400 shrink-0 ml-2" id="wcActionBadge">Connect</span>
+            <span class="text-xs font-bold text-emerald-400 shrink-0 ml-2" id="wcActionBadge">Connect</span>
           </button>
-
-          <div id="wcSetupPanel" class="hidden border-t border-gray-800 bg-[#090c12] p-3.5 space-y-3">
-            <div class="flex items-center justify-between text-[11px]">
-              <span id="wcStatusText" class="text-sky-300 font-bold">WalletConnect v2 Ready</span>
-              <button onclick="startWalletConnectPairing(true)" class="text-cyan-400 font-bold hover:underline">Refresh QR</button>
-            </div>
-
-            <div id="wcQrBox" class="hidden flex flex-col items-center gap-2 bg-white rounded-xl p-3">
-              <img id="wcQrImage" alt="WalletConnect QR Code" class="w-44 h-44 object-contain" />
-              <div id="wcQrCaption" class="text-[10px] font-bold text-slate-700 text-center">Scan with MetaMask, Trust Wallet, Binance, OKX, or Bitget</div>
-            </div>
-
-            <div id="wcPairingActions" class="hidden space-y-2">
-              <div class="text-[10px] text-gray-400 font-semibold">WalletConnect URL (wc:...):</div>
-              <div class="flex items-center justify-between gap-2 bg-[#131823] rounded-lg px-2.5 py-2 border border-gray-800">
-                <span id="wcUriPreview" class="text-[10px] font-mono text-cyan-300 truncate select-all">wc:...</span>
-                <div class="flex items-center gap-2 shrink-0">
-                  <button onclick="copyWcPairingUri()" class="px-2 py-1 rounded bg-cyan-500/15 border border-cyan-500/40 text-[10px] font-bold text-cyan-300" id="copyWcUriBtn">Copy WC URL</button>
-                  <a id="wcDirectOpenLink" href="#" class="hidden px-2 py-1 rounded bg-emerald-500 text-black text-[10px] font-extrabold">Open WC</a>
-                </div>
-              </div>
-              <div id="wcQuickDeepLinks" class="grid grid-cols-2 gap-1.5"></div>
-            </div>
-          </div>
         </div>
 
         <!-- Dynamic All-Wallets Catalog (with Mobile Direct Open App + Desktop/Iframe QR & Pair Flow) -->
         <div id="walletCatalogList" class="space-y-2 max-h-80 overflow-y-auto pr-0.5"></div>
+      </div>
+
+      <!-- WALLETCONNECT ALL WALLETS EXPLORER VIEW -->
+      <div id="wcAllWalletsView" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <button onclick="closeWcAllWalletsView()" class="w-9 h-9 rounded-xl bg-[#131823] hover:bg-[#1a2234] border border-gray-800 text-gray-200 flex items-center justify-center">
+            <i class="fas fa-arrow-left text-xs"></i>
+          </button>
+          <div class="flex items-center gap-1.5">
+            <span id="wcAllWalletsTitle" class="text-sm font-extrabold text-white">All Wallets</span>
+            <span id="wcAllWalletsCount" class="text-[10px] px-1.5 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/35 text-sky-300 font-bold">400+</span>
+          </div>
+          <button onclick="closeWalletModal()" class="w-9 h-9 rounded-xl bg-[#131823] hover:bg-[#1a2234] border border-gray-800 text-gray-400 hover:text-white flex items-center justify-center text-base font-bold">&times;</button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1">
+            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+            <input id="wcExplorerSearch" type="text" oninput="handleWcExplorerSearch(this.value)" placeholder="Search wallet" class="w-full bg-[#131823] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-gray-400 focus:outline-none focus:border-sky-400" />
+          </div>
+          <button id="wcQrModeToggleBtn" onclick="toggleWcQrMode()" title="Scan QR Code / wc: URL" class="w-10 h-9 rounded-xl bg-[#132d4a] hover:bg-[#1b4068] border border-sky-400/50 text-sky-400 flex items-center justify-center shrink-0">
+            <i class="fas fa-qrcode text-base"></i>
+          </button>
+        </div>
+
+        <div id="wcExplorerGridWrap" class="space-y-2">
+          <div id="wcExplorerGrid" class="grid grid-cols-3 gap-2 max-h-80 overflow-y-auto pr-0.5"></div>
+          <div class="flex items-center justify-between text-[11px] pt-1 border-t border-gray-800/80">
+            <span id="wcExplorerStatus" class="text-gray-400 truncate">Preparing WalletConnect v2...</span>
+            <button onclick="copyWcPairingUri()" id="copyWcUriFooterBtn" class="hidden text-cyan-400 font-bold hover:underline shrink-0 ml-2">Copy wc: URL</button>
+          </div>
+        </div>
+
+        <div id="wcSetupPanel" class="hidden rounded-xl border border-gray-800 bg-[#090c12] p-3.5 space-y-3">
+          <div class="flex items-center justify-between text-[11px]">
+            <span id="wcStatusText" class="text-sky-300 font-bold">WalletConnect v2 Ready</span>
+            <button onclick="startWalletConnectPairing(true)" class="text-cyan-400 font-bold hover:underline">Refresh QR</button>
+          </div>
+
+          <div id="wcQrBox" class="hidden flex flex-col items-center gap-2 bg-white rounded-xl p-3">
+            <img id="wcQrImage" alt="WalletConnect QR Code" class="w-44 h-44 object-contain" />
+            <div id="wcQrCaption" class="text-[10px] font-bold text-slate-700 text-center">Scan with MetaMask, Trust Wallet, Binance, OKX, or Bitget</div>
+          </div>
+
+          <div id="wcPairingActions" class="hidden space-y-2">
+            <div class="text-[10px] text-gray-400 font-semibold">WalletConnect URL (wc:...):</div>
+            <div class="flex items-center justify-between gap-2 bg-[#131823] rounded-lg px-2.5 py-2 border border-gray-800">
+              <span id="wcUriPreview" class="text-[10px] font-mono text-cyan-300 truncate select-all">wc:...</span>
+              <div class="flex items-center gap-2 shrink-0">
+                <button onclick="copyWcPairingUri()" class="px-2 py-1 rounded bg-cyan-500/15 border border-cyan-500/40 text-[10px] font-bold text-cyan-300" id="copyWcUriBtn">Copy WC URL</button>
+                <a id="wcDirectOpenLink" href="#" class="hidden px-2 py-1 rounded bg-emerald-500 text-black text-[10px] font-extrabold">Open WC</a>
+              </div>
+            </div>
+            <div id="wcQuickDeepLinks" class="grid grid-cols-2 gap-1.5"></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

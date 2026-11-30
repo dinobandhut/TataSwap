@@ -79,6 +79,14 @@ if (_storedWcId !== wcProjectIdCache) {
 let forceWalletPicker = false;
 let expandedWalletId = null;
 let wcSetupExpanded = false;
+let wcAllWalletsOpen = false;
+let wcQrMode = false;
+let wcExplorerWallets = [];
+let wcExplorerTotal = 400;
+let wcExplorerSearchQuery = "";
+let wcExplorerLoading = false;
+let wcExplorerSearchTimer = null;
+let pendingExplorerWallet = null;
 let wcPairingUri = "";
 let wcActiveProviderInstance = null;
 let wcConnecting = false;
@@ -472,8 +480,9 @@ const WALLET_CATALOG = [
   {
     id: "metamask",
     name: "MetaMask",
-    icon: "🦊",
-    badge: "Popular",
+    subtitle: "Browser extension or MetaMask Mobile DApp Browser",
+    iconSvg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none"><polygon points="4,4 11,9 6,13" fill="#E2761B"/><polygon points="20,4 13,9 18,13" fill="#E2761B"/><polygon points="6,11 18,11 12,20" fill="#F6851B"/></svg>`,
+    iconBg: "bg-[#2b1c10] border-[#f6851b]/40",
     installUrl: "https://metamask.io/download/",
     dappLink: (url) => {
       try {
@@ -487,9 +496,10 @@ const WALLET_CATALOG = [
   },
   {
     id: "trust",
-    name: "Trust Wallet",
-    icon: "🛡️",
-    badge: "Mobile + Ext",
+    name: "Trust Wallet Mobile & Extension",
+    subtitle: "Tap to open in Trust Wallet DApp Browser",
+    iconSvg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none"><path d="M12 3L19 6V12.5C19 16.5 16 19.6 12 21C8 19.6 5 16.5 5 12.5V6L12 3Z" stroke="#3375BB" stroke-width="2.2" stroke-linejoin="round"/></svg>`,
+    iconBg: "bg-[#10203b] border-[#3375bb]/40",
     installUrl: "https://trustwallet.com/browser-extension",
     dappLink: (url) => `https://link.trustwallet.com/open_url?coin_id=60&url=${encodeURIComponent(url)}`,
     wcDeepLink: (wcUri) => `https://link.trustwallet.com/wc?uri=${encodeURIComponent(wcUri)}`
@@ -497,8 +507,9 @@ const WALLET_CATALOG = [
   {
     id: "coinbase",
     name: "Coinbase Wallet",
-    icon: "🔵",
-    badge: "Smart + Ext",
+    subtitle: "Tap to open in Coinbase Wallet App",
+    iconSvg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none"><circle cx="12" cy="12" r="9.5" fill="#0052FF"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.5" fill="#FFFFFF"/></svg>`,
+    iconBg: "bg-[#0d1e42] border-[#0052ff]/40",
     installUrl: "https://www.coinbase.com/wallet/downloads",
     dappLink: (url) => `https://go.cb-w.com/dapp?cb_url=${encodeURIComponent(url)}`,
     wcDeepLink: null
@@ -506,8 +517,9 @@ const WALLET_CATALOG = [
   {
     id: "binance",
     name: "Binance Wallet",
-    icon: "🟡",
-    badge: "Web3 / WC",
+    subtitle: "Browser extension or WalletConnect pairing",
+    iconSvg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="#F0B90B"><polygon points="12,3 15,6 12,9 9,6"/><polygon points="12,15 15,18 12,21 9,18"/><polygon points="3,12 6,9 9,12 6,15"/><polygon points="15,12 18,9 21,12 18,15"/><polygon points="12,9.5 14.5,12 12,14.5 9.5,12"/></svg>`,
+    iconBg: "bg-[#2b230b] border-[#f0b90b]/40",
     installUrl: "https://www.binance.com/en/web3wallet",
     dappLink: (url) => `bnc://app.binance.com/cedefi/browser?url=${encodeURIComponent(url)}`,
     wcDeepLink: (wcUri) => `bnc://app.binance.com/cedefi/wc?uri=${encodeURIComponent(wcUri)}`
@@ -515,8 +527,9 @@ const WALLET_CATALOG = [
   {
     id: "okx",
     name: "OKX Wallet",
-    icon: "⚫",
-    badge: "Multi-Chain",
+    subtitle: "Tap to open in OKX Web3 DApp Browser",
+    iconSvg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="#FFFFFF"><rect x="4" y="4" width="4.8" height="4.8" rx="1"/><rect x="15.2" y="4" width="4.8" height="4.8" rx="1"/><rect x="9.6" y="9.6" width="4.8" height="4.8" rx="1"/><rect x="4" y="15.2" width="4.8" height="4.8" rx="1"/><rect x="15.2" y="15.2" width="4.8" height="4.8" rx="1"/></svg>`,
+    iconBg: "bg-[#181c24] border-gray-600/50",
     installUrl: "https://www.okx.com/web3",
     dappLink: (url) => `okx://wallet/dapp/details?dappUrl=${encodeURIComponent(url)}`,
     wcDeepLink: (wcUri) => `okx://wallet/wc?uri=${encodeURIComponent(wcUri)}`
@@ -524,8 +537,9 @@ const WALLET_CATALOG = [
   {
     id: "bitget",
     name: "Bitget Wallet",
-    icon: "💠",
-    badge: "Multi-Chain",
+    subtitle: "Tap to open in Bitget DApp Browser",
+    iconSvg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="#00F0FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6,5 13,12 6,19"/><polyline points="12,7 17,12 12,17"/></svg>`,
+    iconBg: "bg-[#0c2a2e] border-[#00f0ff]/40",
     installUrl: "https://web3.bitget.com/",
     dappLink: (url) => `https://bkcode.vip?action=dapp&url=${encodeURIComponent(url)}`,
     wcDeepLink: (wcUri) => `bitkeep://wc?uri=${encodeURIComponent(wcUri)}`
@@ -533,26 +547,29 @@ const WALLET_CATALOG = [
   {
     id: "phantom",
     name: "Phantom",
-    icon: "👻",
-    badge: "EVM + Mobile",
+    subtitle: "Browser extension or Phantom Mobile Browser",
+    iconSvg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none"><circle cx="12" cy="12" r="8.5" fill="#AB9FF2"/><circle cx="9.6" cy="11" r="1.4" fill="#1F1B3A"/><circle cx="14.4" cy="11" r="1.4" fill="#1F1B3A"/></svg>`,
+    iconBg: "bg-[#1f1b3a] border-[#ab9ff2]/40",
     installUrl: "https://phantom.app/download",
     dappLink: (url) => `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(window.location.origin || "https://tataswap.onrender.com")}`,
     wcDeepLink: null
   },
   {
     id: "safepal",
-    name: "SafePal",
-    icon: "🔐",
-    badge: "Hardware + App",
+    name: "SafePal Wallet",
+    subtitle: "Tap to open in SafePal App",
+    iconSvg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none"><path d="M12 3L19 6.5L17 17L12 20.5L7 17L5 6.5L12 3Z" fill="#6366F1"/><circle cx="12" cy="11.5" r="2.5" fill="#FFFFFF"/></svg>`,
+    iconBg: "bg-[#1a1b3b] border-[#6366f1]/40",
     installUrl: "https://www.safepal.com/download",
     dappLink: (url) => `https://link.safepal.io/dapp?url=${encodeURIComponent(url)}`,
     wcDeepLink: null
   },
   {
     id: "rainbow",
-    name: "Rainbow",
-    icon: "🌈",
-    badge: "EVM Mobile",
+    name: "Rainbow Wallet",
+    subtitle: "Tap to launch Rainbow Web3 App",
+    iconSvg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke-linecap="round"><path d="M4 16A8 8 0 0 1 20 16" stroke="#FF4040" stroke-width="2.4"/><path d="M7 16A5 5 0 0 1 17 16" stroke="#FACC15" stroke-width="2.4"/><path d="M10 16A2 2 0 0 1 14 16" stroke="#38BDF8" stroke-width="2.4"/></svg>`,
+    iconBg: "bg-[#101d3d] border-sky-400/30",
     installUrl: "https://rainbow.me/download",
     dappLink: () => "https://rnbwapp.com",
     wcDeepLink: null
@@ -657,8 +674,8 @@ async function hydrateWcPanelQr() {
       const wcWallets = WALLET_CATALOG.filter(w => typeof w.wcDeepLink === "function");
       quickLinks.innerHTML = wcWallets.map(w => `
         <a href="${escapeHtml(w.wcDeepLink(wcPairingUri))}" target="_blank" rel="noopener noreferrer"
-           class="px-2.5 py-1.5 rounded-lg bg-[#131823] hover:bg-[#1a2234] border border-gray-800 text-[11px] font-bold text-white flex items-center justify-between">
-          <span>${w.icon} ${escapeHtml(w.name)}</span>
+           class="px-2.5 py-1.5 rounded-lg bg-[#131823] hover:bg-[#1a2234] border border-gray-800 text-[11px] font-bold text-white flex items-center justify-between gap-2">
+          <span class="flex items-center gap-1.5 truncate">${w.iconSvg}<span>${escapeHtml(w.name)}</span></span>
           <span class="text-cyan-400">&nearr;</span>
         </a>
       `).join("");
@@ -720,14 +737,19 @@ function refreshWalletModalUi() {
 
   const connBox = document.getElementById("walletConnectedBox");
   const selView = document.getElementById("walletSelectionView");
+  const allWalletsView = document.getElementById("wcAllWalletsView");
+  const modalHeader = document.getElementById("walletModalTitle")?.closest("div.flex.justify-between");
   const backRow = document.getElementById("backToConnectedRow");
   const connAddr = document.getElementById("walletConnectedAddr");
   const connLabel = document.getElementById("walletConnectedLabel");
   const connBadge = document.getElementById("walletConnectedChainBadge");
   const modalBal = document.getElementById("walletModalBalance");
 
+  const showAllWallets = !showConnected && wcAllWalletsOpen;
+  if (modalHeader) modalHeader.classList.toggle("hidden", showAllWallets);
   if (connBox) connBox.classList.toggle("hidden", !showConnected);
-  if (selView) selView.classList.toggle("hidden", showConnected);
+  if (selView) selView.classList.toggle("hidden", showConnected || showAllWallets);
+  if (allWalletsView) allWalletsView.classList.toggle("hidden", !showAllWallets);
   if (backRow) backRow.classList.toggle("hidden", !(walletAddress && forceWalletPicker));
 
   if (showConnected && walletAddress) {
@@ -738,20 +760,21 @@ function refreshWalletModalUi() {
   }
 
   const noticeBox = document.getElementById("walletEnvNotice");
+  const noticeHead = document.getElementById("walletEnvNoticeHeading");
   const noticeTxt = document.getElementById("walletEnvNoticeText");
   const noticeActions = document.getElementById("walletEnvActions");
   if (noticeBox) {
     if (isIframe) {
       noticeBox.classList.remove("hidden");
       if (noticeActions) noticeActions.classList.remove("hidden");
-      if (noticeTxt) noticeTxt.innerText = "Browser extensions (MetaMask, Trust Wallet) are blocked inside embedded preview iframes. Open in a new tab or pair any mobile wallet via QR/WalletConnect below.";
+      if (noticeHead) noticeHead.innerText = "Embedded preview blocked extensions?";
+      if (noticeTxt) noticeTxt.innerText = "Browser extensions (MetaMask, Trust Wallet) are blocked inside embedded preview iframes. Open in a new tab or pair any mobile wallet via QR / WalletConnect below.";
     } else if (detected.length === 0) {
       noticeBox.classList.remove("hidden");
       if (noticeActions) noticeActions.classList.add("hidden");
+      if (noticeHead) noticeHead.innerText = "Using Mobile Chrome / Safari? Tap your wallet below";
       if (noticeTxt) {
-        noticeTxt.innerText = isMobile
-          ? "No injected browser wallet found. Tap Open App on any wallet below to launch inside its DApp browser with instant auto-connect."
-          : "No browser extension detected yet. Click any wallet below to scan QR / install extension / pair via WalletConnect v2.";
+        noticeTxt.innerText = "Standard mobile browsers do not inject MetaMask automatically. Tap your wallet below to open TataSwap inside its Mobile DApp Browser and auto-connect.";
       }
     } else {
       noticeBox.classList.add("hidden");
@@ -786,17 +809,46 @@ function refreshWalletModalUi() {
   }
 
   const wcPanel = document.getElementById("wcSetupPanel");
+  const wcGridWrap = document.getElementById("wcExplorerGridWrap");
+  const wcQrToggleBtn = document.getElementById("wcQrModeToggleBtn");
+  const wcAllTitle = document.getElementById("wcAllWalletsTitle");
+  const wcAllCount = document.getElementById("wcAllWalletsCount");
+  const wcExplorerStatus = document.getElementById("wcExplorerStatus");
+  const copyFooterBtn = document.getElementById("copyWcUriFooterBtn");
   const wcBadge = document.getElementById("wcActionBadge");
   const subWc = document.getElementById("subWc");
-  if (wcPanel) wcPanel.classList.toggle("hidden", !wcSetupExpanded);
-  if (wcBadge) wcBadge.innerText = wcConnecting ? "Pairing..." : (wcSetupExpanded ? "Hide" : "Connect");
+
+  if (wcPanel) wcPanel.classList.toggle("hidden", !wcQrMode);
+  if (wcGridWrap) wcGridWrap.classList.toggle("hidden", wcQrMode);
+  if (wcQrToggleBtn) {
+    wcQrToggleBtn.className = wcQrMode
+      ? "w-10 h-9 rounded-xl bg-sky-500 text-white border border-sky-400 flex items-center justify-center shrink-0"
+      : "w-10 h-9 rounded-xl bg-[#132d4a] hover:bg-[#1b4068] border border-sky-400/50 text-sky-400 flex items-center justify-center shrink-0";
+  }
+  if (wcAllTitle) wcAllTitle.innerText = wcQrMode ? "WalletConnect QR" : "All Wallets";
+  if (wcAllCount) {
+    wcAllCount.classList.toggle("hidden", wcQrMode);
+    wcAllCount.innerText = `${wcExplorerTotal}+`;
+  }
+  if (wcExplorerStatus) {
+    wcExplorerStatus.innerText = wcPairingUri
+      ? "WC v2 Live — tap any wallet to connect"
+      : (wcConnecting ? "Generating live wc: link..." : "Tap any wallet or QR icon");
+  }
+  if (copyFooterBtn) copyFooterBtn.classList.toggle("hidden", !wcPairingUri);
+  if (wcBadge) wcBadge.innerText = wcConnecting ? "Pairing..." : "Connect";
   if (subWc && !wcConnecting) {
-    subWc.innerText = wcPairingUri ? "QR & pairing URI active — scan or open app" : "Scan QR or pair any mobile Web3 wallet";
+    subWc.innerText = wcPairingUri ? "All Web3 wallets (400+) & QR active" : "All Web3 wallets (400+) & scannable QR code";
   }
   const wcInput = document.getElementById("wcProjectIdInput");
   if (wcInput && wcProjectIdCache && !wcInput.value) wcInput.value = wcProjectIdCache;
-  if (wcSetupExpanded) {
-    hydrateWcPanelQr();
+
+  if (showAllWallets) {
+    if (wcQrMode) {
+      hydrateWcPanelQr();
+    } else {
+      renderWcExplorerGrid();
+    }
   }
 
   renderWalletCatalogList();
@@ -816,30 +868,25 @@ function renderWalletCatalogList() {
     const wcPairUrl = wcPairingUri && w.wcDeepLink ? w.wcDeepLink(wcPairingUri) : "";
 
     let rightControl = "";
-    if (injected) {
-      rightControl = `<span class="text-xs font-bold text-emerald-300 shrink-0 ml-2">Connect</span>`;
+    if (injected || w.id === "binance") {
+      rightControl = `<span class="text-xs font-bold text-emerald-400 shrink-0 ml-2">${isExpanded && !injected ? "Hide" : "Connect"}</span>`;
     } else if (hasUniversalDirect) {
-      rightControl = `<span class="text-xs font-bold text-cyan-400 shrink-0 ml-2">Open App &nearr;</span>`;
+      rightControl = `<span class="text-xs font-bold text-emerald-400 shrink-0 ml-2 flex items-center gap-1">Open App <i class="fas fa-external-link-alt text-[10px]"></i></span>`;
     } else {
-      rightControl = `<span class="text-xs font-bold text-cyan-400 shrink-0 ml-2">${isExpanded ? "Hide" : "QR / Pair"}</span>`;
+      rightControl = `<span class="text-xs font-bold text-emerald-400 shrink-0 ml-2 flex items-center gap-1">${isExpanded ? "Hide" : `Open App <i class="fas fa-external-link-alt text-[10px]"></i>`}</span>`;
     }
 
     const subtitle = injected
       ? `${w.name} Extension detected • Click to connect`
-      : hasUniversalDirect
-        ? `Open inside ${w.name} Mobile DApp Browser`
-        : (w.id === "binance" ? "Pair via WalletConnect QR or Binance App" : `Desktop QR, extension, or WalletConnect`);
+      : w.subtitle;
 
     const headerHtml = hasUniversalDirect && !injected
       ? `<a href="${escapeHtml(dappUrl)}" target="_blank" rel="noopener noreferrer"
             class="w-full p-3 hover:bg-[#151c2c] transition flex items-center justify-between text-left block">
             <div class="flex items-center gap-3 min-w-0">
-              <div class="w-9 h-9 rounded-xl bg-[#131823] border border-gray-700 flex items-center justify-center text-lg shrink-0">${w.icon}</div>
+              <div class="w-9 h-9 rounded-xl ${w.iconBg} border flex items-center justify-center shrink-0">${w.iconSvg}</div>
               <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-xs font-extrabold text-white truncate">${escapeHtml(w.name)}</span>
-                  <span class="text-[9px] px-1.5 py-0.5 rounded bg-gray-800 text-gray-300 font-bold">${escapeHtml(w.badge)}</span>
-                </div>
+                <div class="text-xs font-extrabold text-white truncate">${escapeHtml(w.name)}</div>
                 <div class="text-[11px] text-gray-400 truncate">${escapeHtml(subtitle)}</div>
               </div>
             </div>
@@ -848,12 +895,9 @@ function renderWalletCatalogList() {
       : `<button onclick="handleWalletCatalogClick('${w.id}')"
             class="w-full p-3 hover:bg-[#151c2c] transition flex items-center justify-between text-left">
             <div class="flex items-center gap-3 min-w-0">
-              <div class="w-9 h-9 rounded-xl bg-[#131823] border border-gray-700 flex items-center justify-center text-lg shrink-0">${w.icon}</div>
+              <div class="w-9 h-9 rounded-xl ${w.iconBg} border flex items-center justify-center shrink-0">${w.iconSvg}</div>
               <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-xs font-extrabold text-white truncate">${escapeHtml(w.name)}</span>
-                  <span class="text-[9px] px-1.5 py-0.5 rounded bg-gray-800 text-gray-300 font-bold">${escapeHtml(w.badge)}</span>
-                </div>
+                <div class="text-xs font-extrabold text-white truncate">${escapeHtml(w.name)}</div>
                 <div class="text-[11px] text-gray-400 truncate">${escapeHtml(subtitle)}</div>
               </div>
             </div>
@@ -937,11 +981,192 @@ async function pairViaWalletConnectForWallet(walletId) {
   await startWalletConnectPairing(false);
 }
 
+function getCuratedWcExplorerFallback(projectId) {
+  const logo = (imgId) => `https://explorer-api.walletconnect.com/v3/logo/md/${imgId}?projectId=${encodeURIComponent(projectId)}`;
+  return [
+    { id: "metamask", name: "MetaMask", imageUrl: logo("eebe4a7f-7166-402f-92e0-1f64ca2aa800"), native: "metamask://", universal: "https://metamask.app.link", homepage: "https://metamask.io" },
+    { id: "trust", name: "Trust Wallet", imageUrl: logo("7677b54f-3486-46e2-4e37-bf8747814f00"), native: "trust://", universal: "https://link.trustwallet.com", homepage: "https://trustwallet.com" },
+    { id: "binance", name: "Binance Wallet", imageUrl: logo("ebac7b39-688c-41e3-7912-a4fefba74600"), native: "bnc://app.binance.com/cedefi", universal: "https://app.binance.com/cedefi", homepage: "https://www.binance.com/en/web3wallet" },
+    { id: "safepal", name: "SafePal", imageUrl: logo("252753e7-b783-4e03-7f77-d39864530900"), native: "safepalwallet://", universal: "https://link.safepal.io", homepage: "https://www.safepal.com" },
+    { id: "tokenpocket", name: "TokenPocket", imageUrl: logo("f323633c-b271-489a-1760-4f7a64f06f00"), native: "tpoutside://", universal: "", homepage: "https://www.tokenpocket.pro" },
+    { id: "okx", name: "OKX Wallet", imageUrl: logo("45f2f08e-fc0c-4d62-3e63-404e72170500"), native: "okx://wallet", universal: "https://www.okx.com/download", homepage: "https://www.okx.com/web3" },
+    { id: "bitget", name: "Bitget Wallet", imageUrl: logo("2f604e05-97ea-40d9-4313-fc8c9c210e00"), native: "bitkeep://", universal: "https://bkcode.vip", homepage: "https://web3.bitget.com" },
+    { id: "coinbase", name: "Coinbase Wallet", imageUrl: logo("a5ebc364-8f91-4200-fcc6-be81310a0000"), native: "cbwallet://", universal: "https://go.cb-w.com", homepage: "https://www.coinbase.com/wallet" },
+    { id: "uniswap", name: "Uniswap Wallet", imageUrl: logo("9f7e1c2f-3b87-4b65-c2e6-8d4776ef3b00"), native: "uniswap://", universal: "https://uniswap.org/app", homepage: "https://wallet.uniswap.org" },
+    { id: "rainbow", name: "Rainbow", imageUrl: logo("7a33d2f1-31c5-4c0b-9f91-8a49c9646d00"), native: "rainbow://", universal: "https://rnbwapp.com", homepage: "https://rainbow.me" },
+    { id: "phantom", name: "Phantom", imageUrl: logo("c38443bb-b3c1-4697-e569-408de3fcc100"), native: "phantom://", universal: "https://phantom.app/ul", homepage: "https://phantom.app" },
+    { id: "ledger", name: "Ledger Live", imageUrl: logo("3c2f7465-8d5c-4c3c-ae7c-911dc4627300"), native: "ledgerlive://", universal: "", homepage: "https://www.ledger.com/ledger-live" },
+    { id: "zerion", name: "Zerion", imageUrl: logo("f216b73e-0b7a-4989-4240-6282a9a26e00"), native: "zerion://", universal: "https://link.zerion.io", homepage: "https://zerion.io" },
+    { id: "1inch", name: "1inch Wallet", imageUrl: logo("e6a0efad-b802-46c3-c2d5-9f97e29a8c00"), native: "oneinch://", universal: "https://wallet.1inch.io", homepage: "https://1inch.io/wallet" },
+    { id: "exodus", name: "Exodus", imageUrl: logo("4c16cad4-cac9-4643-6726-c696efaf5200"), native: "exodus://", universal: "https://exodus.com/m", homepage: "https://www.exodus.com" },
+    { id: "rabby", name: "Rabby Wallet", imageUrl: logo("255e6ba2-8dfd-43ad-e88e-57cbb98f6800"), native: "rabby://", universal: "", homepage: "https://rabby.io" },
+    { id: "cryptocom", name: "Crypto.com", imageUrl: logo("7c5ff577-a68d-49c5-02cd-3d83637b0b00"), native: "dfw://", universal: "https://wallet.crypto.com", homepage: "https://crypto.com/onchain" },
+    { id: "bybit", name: "Bybit Wallet", imageUrl: logo("17e18b16-7e44-4b23-8955-08bb1c549a00"), native: "bybitapp://", universal: "", homepage: "https://www.bybit.com/web3" },
+    { id: "ironwallet", name: "IronWallet", imageUrl: logo("2f20b01e-26e9-4fd2-46c9-80a8d7e82200"), native: "ironwallet://", universal: "", homepage: "https://ironwallet.io" },
+    { id: "fireblocks", name: "Fireblocks", imageUrl: logo("7e1514ba-932d-415d-1bdb-bccb6c2d3000"), native: "fireblocks-wc://", universal: "", homepage: "https://www.fireblocks.com" },
+    { id: "imtoken", name: "imToken", imageUrl: logo("c0bc09d0-9482-47c3-2f93-4e2c2f13b300"), native: "imtokenv2://", universal: "", homepage: "https://token.im" },
+    { id: "argent", name: "Argent", imageUrl: logo("c1ef48c3-76d3-411f-a76f-b23494647700"), native: "argent://", universal: "https://argent.link", homepage: "https://www.argent.xyz" },
+    { id: "coin98", name: "Coin98", imageUrl: logo("dee547be-936a-4c92-9e3f-7a2350a62e00"), native: "coin98://", universal: "https://coin98.com", homepage: "https://wallet.coin98.com" },
+    { id: "tangem", name: "Tangem", imageUrl: logo("bf8911b6-0529-4a1b-94d0-6b4e93db1000"), native: "tangem://", universal: "https://app.tangem.com", homepage: "https://tangem.com" }
+  ];
+}
+
+async function fetchWcExplorerWallets(search = "") {
+  const projectId = (wcProjectIdCache || DEFAULT_WC_PROJECT_ID).trim();
+  wcExplorerLoading = true;
+  renderWcExplorerGrid();
+  try {
+    const q = search.trim() ? `&search=${encodeURIComponent(search.trim())}` : "";
+    const url = `https://explorer-api.walletconnect.com/v3/wallets?projectId=${encodeURIComponent(projectId)}&entries=80&page=1${q}`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const data = await res.json();
+      const total = Number(data?.total || data?.count || 0);
+      if (total > 0 && !search.trim()) wcExplorerTotal = total;
+      const listings = data?.listings ? Object.values(data.listings) : [];
+      wcExplorerWallets = listings
+        .filter((item) => item && item.name)
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          imageUrl: item.image_url?.md || (item.image_id ? `https://explorer-api.walletconnect.com/v3/logo/md/${item.image_id}?projectId=${encodeURIComponent(projectId)}` : ""),
+          native: item.mobile?.native || "",
+          universal: item.mobile?.universal || "",
+          homepage: item.homepage || ""
+        }));
+    }
+  } catch (e) {
+    console.warn("WalletConnect explorer fallback:", e?.message);
+  } finally {
+    wcExplorerLoading = false;
+    const countEl = document.getElementById("wcAllWalletsCount");
+    if (countEl) countEl.innerText = `${wcExplorerTotal}+`;
+    renderWcExplorerGrid();
+  }
+}
+
+function getDisplayedWcExplorerWallets() {
+  const projectId = (wcProjectIdCache || DEFAULT_WC_PROJECT_ID).trim();
+  const q = wcExplorerSearchQuery.trim().toLowerCase();
+  const fallback = getCuratedWcExplorerFallback(projectId);
+  const map = new Map();
+  for (const w of fallback) {
+    if (!q || w.name.toLowerCase().includes(q)) {
+      map.set(w.name.toLowerCase(), w);
+    }
+  }
+  for (const w of wcExplorerWallets) {
+    const k = w.name.toLowerCase();
+    if (!map.has(k) && (!q || k.includes(q))) {
+      map.set(k, w);
+    }
+  }
+  return Array.from(map.values());
+}
+
+function renderWcExplorerGrid() {
+  const grid = document.getElementById("wcExplorerGrid");
+  if (!grid) return;
+  const wallets = getDisplayedWcExplorerWallets();
+  if (wallets.length === 0 && !wcExplorerLoading) {
+    grid.innerHTML = `<div class="col-span-3 text-center py-8 text-xs text-gray-400">No wallets found. <button onclick="toggleWcQrMode(true)" class="text-sky-400 font-bold underline ml-1">Use QR Code</button></div>`;
+    return;
+  }
+  grid.innerHTML = wallets.map((w, idx) => {
+    const initials = escapeHtml(w.name.slice(0, 2).toUpperCase());
+    const safeName = escapeHtml(w.name);
+    const imgTag = w.imageUrl
+      ? `<img src="${escapeHtml(w.imageUrl)}" alt="${safeName}" class="w-11 h-11 rounded-xl object-cover bg-[#131823]" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><span class="w-11 h-11 rounded-xl bg-sky-500/20 border border-sky-400/35 text-sky-300 font-extrabold text-xs items-center justify-center hidden">${initials}</span>`
+      : `<span class="w-11 h-11 rounded-xl bg-sky-500/20 border border-sky-400/35 text-sky-300 font-extrabold text-xs flex items-center justify-center">${initials}</span>`;
+    const isPending = pendingExplorerWallet && pendingExplorerWallet.id === w.id;
+    return `
+      <button onclick="openWcExplorerWallet(${idx})" class="p-2 rounded-2xl bg-[#131823] hover:bg-[#1a2234] border ${isPending ? "border-sky-400" : "border-gray-800"} flex flex-col items-center justify-between gap-1.5 transition">
+        <div class="w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden">${imgTag}</div>
+        <div class="w-full flex items-center justify-center gap-1">
+          <span class="text-[10px] font-semibold text-white truncate">${safeName}</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-[#1f2937] border border-sky-400/60 flex items-center justify-center shrink-0 text-[6px] text-sky-400">w</span>
+        </div>
+      </button>
+    `;
+  }).join("");
+}
+
+function buildWcExplorerDeepLink(wallet, wcUri) {
+  const encoded = encodeURIComponent(wcUri);
+  const base = (wallet.universal || wallet.native || "").trim();
+  if (base) {
+    if (base.endsWith("://") || base.endsWith("/")) return `${base}wc?uri=${encoded}`;
+    if (base.includes("?")) return `${base}&uri=${encoded}`;
+    return `${base}/wc?uri=${encoded}`;
+  }
+  return wcUri;
+}
+
+function openWcExplorerWallet(index) {
+  clearWalletModalError();
+  const wallets = getDisplayedWcExplorerWallets();
+  const wallet = wallets[index];
+  if (!wallet) return;
+
+  const injected = findProviderForWallet(wallet.name.toLowerCase());
+  if (injected) {
+    finalizeProviderConnect(injected, wallet.name, "injected").catch((err) => {
+      setWalletModalError(wallet.name + ": " + (err?.message || "Connection rejected."));
+    });
+    return;
+  }
+
+  if (wcPairingUri) {
+    const targetUrl = buildWcExplorerDeepLink(wallet, wcPairingUri);
+    window.open(targetUrl, "_blank", "noopener,noreferrer");
+  } else {
+    pendingExplorerWallet = wallet;
+    renderWcExplorerGrid();
+    if (!wcConnecting) {
+      startWalletConnectPairing(false);
+    }
+  }
+}
+
+function handleWcExplorerSearch(val) {
+  wcExplorerSearchQuery = val || "";
+  if (wcQrMode && wcExplorerSearchQuery.trim()) {
+    wcQrMode = false;
+    refreshWalletModalUi();
+  } else {
+    renderWcExplorerGrid();
+  }
+  if (wcExplorerSearchTimer) clearTimeout(wcExplorerSearchTimer);
+  wcExplorerSearchTimer = setTimeout(() => {
+    fetchWcExplorerWallets(wcExplorerSearchQuery);
+  }, 260);
+}
+
+function toggleWcQrMode(forceVal = null) {
+  wcQrMode = typeof forceVal === "boolean" ? forceVal : !wcQrMode;
+  wcSetupExpanded = wcQrMode;
+  refreshWalletModalUi();
+  if (!wcPairingUri && !wcConnecting) {
+    startWalletConnectPairing(false);
+  }
+}
+
+function closeWcAllWalletsView() {
+  wcAllWalletsOpen = false;
+  wcQrMode = false;
+  wcSetupExpanded = false;
+  pendingExplorerWallet = null;
+  refreshWalletModalUi();
+}
+
 function handleWalletConnectCardClick() {
   clearWalletModalError();
-  wcSetupExpanded = !wcSetupExpanded;
+  wcAllWalletsOpen = true;
+  wcQrMode = false;
+  wcSetupExpanded = false;
   refreshWalletModalUi();
-  if (wcSetupExpanded && wcProjectIdCache && !wcPairingUri && !wcConnecting) {
+  fetchWcExplorerWallets(wcExplorerSearchQuery);
+  if (wcProjectIdCache && !wcPairingUri && !wcConnecting) {
     startWalletConnectPairing(false);
   }
 }
@@ -950,6 +1175,8 @@ function connectWeb3Wallet() {
   clearWalletModalError();
   window.dispatchEvent(new Event("eip6963:requestProvider"));
   forceWalletPicker = false;
+  wcAllWalletsOpen = false;
+  wcQrMode = false;
   refreshWalletModalUi();
   const modal = document.getElementById("walletModal");
   if (modal) {
@@ -972,6 +1199,9 @@ function openWalletModal() {
 
 function closeWalletModal() {
   forceWalletPicker = false;
+  wcAllWalletsOpen = false;
+  wcQrMode = false;
+  pendingExplorerWallet = null;
   const modal = document.getElementById("walletModal");
   if (modal) {
     modal.classList.add("hidden");
@@ -981,11 +1211,13 @@ function closeWalletModal() {
 
 function switchWalletInModal() {
   forceWalletPicker = true;
+  wcAllWalletsOpen = false;
   refreshWalletModalUi();
 }
 
 function backToConnectedSummary() {
   forceWalletPicker = false;
+  wcAllWalletsOpen = false;
   refreshWalletModalUi();
 }
 
@@ -1104,6 +1336,11 @@ async function startWalletConnectPairing(forceNew = false) {
       wcPairingUri = uri || "";
       wcConnecting = false;
       if (statusEl) statusEl.innerText = "Scan QR or tap a wallet below to approve";
+      if (pendingExplorerWallet && wcPairingUri) {
+        const target = pendingExplorerWallet;
+        pendingExplorerWallet = null;
+        window.open(buildWcExplorerDeepLink(target, wcPairingUri), "_blank", "noopener,noreferrer");
+      }
       refreshWalletModalUi();
     });
 
