@@ -26,10 +26,23 @@ function isOwnerWallet(addr) {
 // Mainnet Blockchain RPC Endpoints (TataService, ETH, BNB, Polygon, Core)
 const RPC_URLS = {
   tataservice: process.env.TATA_RPC_URL || 'https://rpctata.duckdns.org/rpc',
-  eth: process.env.ETH_RPC_URL || 'https://public.1rpc.io/eth',
-  bsc: process.env.BSC_RPC_URL || 'https://public.1rpc.io/bnb',
-  polygon: process.env.POLYGON_RPC_URL || 'https://public.1rpc.io/matic',
+  eth: process.env.ETH_RPC_URL || 'https://ethereum-rpc.publicnode.com',
+  bsc: process.env.BSC_RPC_URL || 'https://bsc-dataseed.bnbchain.org',
+  polygon: process.env.POLYGON_RPC_URL || 'https://polygon-bor-rpc.publicnode.com',
   core: process.env.CORE_RPC_URL || 'https://rpc.coredao.org',
+};
+
+const RPC_FALLBACKS = {
+  tataservice: [RPC_URLS.tataservice],
+  eth: [RPC_URLS.eth, 'https://eth.llamarpc.com', 'https://public.1rpc.io/eth'],
+  bsc: [
+    RPC_URLS.bsc,
+    'https://bsc-dataseed.bnbchain.org',
+    'https://bsc-dataseed1.binance.org',
+    'https://bsc-rpc.publicnode.com',
+  ],
+  polygon: [RPC_URLS.polygon, 'https://polygon-rpc.com', 'https://public.1rpc.io/matic'],
+  core: [RPC_URLS.core, 'https://rpc-core.icecreamswap.com'],
 };
 
 app.use(cors());
@@ -62,27 +75,37 @@ if (process.env.DATABASE_URL) {
   console.warn('[DB] DATABASE_URL not set. Running in RPC-only mode until DATABASE_URL is configured.');
 }
 
-// Helper: JSON-RPC Call
+// Helper: JSON-RPC Call with Automatic Fallback
 async function callRpc(chain, method, params = []) {
-  const rpcUrl = RPC_URLS[chain] || RPC_URLS.bsc;
-  const response = await fetch(rpcUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: Date.now(),
-      method,
-      params,
-    }),
-  });
-  if (!response.ok) {
-    throw new Error(`RPC HTTP error ${response.status}`);
+  const candidates = [...new Set(RPC_FALLBACKS[chain] || RPC_FALLBACKS.bsc)];
+  let lastError = null;
+
+  for (const rpcUrl of candidates) {
+    try {
+      const response = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: Date.now(),
+          method,
+          params,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`RPC HTTP error ${response.status}`);
+      }
+      const data = await response.json();
+      if (data.error) {
+        throw new Error(data.error.message || 'RPC error');
+      }
+      return data.result;
+    } catch (err) {
+      lastError = err;
+    }
   }
-  const data = await response.json();
-  if (data.error) {
-    throw new Error(data.error.message || 'RPC error');
-  }
-  return data.result;
+
+  throw lastError || new Error('All RPC endpoints failed');
 }
 
 // Helper: Decode ABI String from eth_call
